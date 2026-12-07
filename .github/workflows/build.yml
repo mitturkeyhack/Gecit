@@ -86,13 +86,18 @@ jobs:
           disable-animations: true
           script: |
             adb install -r out/Gecit-debug.apk
-            adb shell monkey -p com.erkamyazilim.gecit -c android.intent.category.LAUNCHER 1
-            sleep 6
+            adb logcat -c
+            adb shell am start -n com.erkamyazilim.gecit/.MainActivity
+            sleep 12
             adb exec-out screencap -p > home.png
-            adb shell dumpsys activity activities | grep -i erkamyazilim || true
+            adb logcat -d -t 400 > logcat.txt
+            echo "=== crash lines ==="
+            grep -iE "AndroidRuntime|FATAL|erkamyazilim" logcat.txt | head -40 || true
 
       - name: Upload screenshot
         uses: actions/upload-artifact@v4
         with:
           name: home-screenshot
-          path: home.png
+          path: |
+            home.png
+            logcat.txt
