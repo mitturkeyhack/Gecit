@@ -1,0 +1,1 @@
+# Gecit proguard rules
