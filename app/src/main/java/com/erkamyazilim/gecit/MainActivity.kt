@@ -1,104 +1,101 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.erkamyazilim.gecit
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-private val Brand = Color(0xFF17504A)
+import com.erkamyazilim.gecit.ui.*
+import com.erkamyazilim.gecit.ui.theme.GecitTheme
 
 class MainActivity : ComponentActivity() {
+    private val vm: GecitViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Brand)) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    HomeScreen()
+            val cfg by vm.config.collectAsState()
+            GecitTheme(darkTheme = cfg.darkTheme) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppScaffold(vm)
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Ev", Icons.Default.Home),
+    SETTINGS("Ayarlar", Icons.Default.Settings),
+    LOG("Log", Icons.AutoMirrored.Filled.List),
+    TOOLS("Diğerleri", Icons.Default.Apps),
+    ABOUT("Hakkında", Icons.Default.Info)
+}
+
 @Composable
-private fun HomeScreen() {
-    var connected by remember { mutableStateOf(false) }
+private fun AppScaffold(vm: GecitViewModel) {
+    var tab by remember { mutableStateOf(Tab.HOME) }
+    var showMethod by remember { mutableStateOf(false) }
+    var showServers by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Geçit", fontWeight = FontWeight.Medium) },
-                actions = { Icon(Icons.Default.Settings, contentDescription = "Ayarlar") },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Brand, titleContentColor = Color.White, actionIconContentColor = Color.White)
+                title = { Text(if (tab == Tab.HOME) "Geçit" else tab.label) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = Color.White
+                )
             )
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t },
+                        icon = { Icon(t.icon, contentDescription = t.label) },
+                        label = { Text(t.label) }
+                    )
+                }
+            }
         }
     ) { pad ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(pad).padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column { Text("SUNUCU", fontSize = 11.sp, color = Color.Gray); Text("Otomatik", fontWeight = FontWeight.Medium) }
-                    Column(horizontalAlignment = Alignment.End) { Text("PORT", fontSize = 11.sp, color = Color.Gray); Text("AUTO", fontWeight = FontWeight.Medium) }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier.size(120.dp).clip(CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                FilledIconButton(
-                    onClick = { connected = !connected },
-                    modifier = Modifier.size(120.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Brand)
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Bağlan", modifier = Modifier.size(48.dp), tint = Color.White)
-                }
-            }
-            Text(if (connected) "Bağlanıyor…" else "Bağlı değil", color = Color.Gray)
-            Text("00:00:00", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard("İndirme", "0 KB/s", Modifier.weight(1f))
-                StatCard("Yükleme", "0 KB/s", Modifier.weight(1f))
-            }
-
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                ListItem(
-                    headlineContent = { Text("Ücretsiz Sunucu Listesi") },
-                    leadingContent = { Icon(Icons.Default.Public, contentDescription = null) }
-                )
+        Surface(Modifier.fillMaxSize().padding(pad)) {
+            when (tab) {
+                Tab.HOME -> HomeScreen(vm, onOpenMethod = { showMethod = true }, onOpenServers = { showServers = true })
+                Tab.SETTINGS -> SettingsScreen(vm)
+                Tab.LOG -> LogScreen(vm)
+                Tab.TOOLS -> ToolsScreen()
+                Tab.ABOUT -> AboutScreen()
             }
         }
     }
-}
 
-@Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier, shape = RoundedCornerShape(10.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(label, fontSize = 12.sp, color = Color.Gray)
-            Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
+    if (showMethod) ConnectionMethodDialog(vm) { showMethod = false }
+    if (showServers) {
+        AlertDialog(
+            onDismissRequest = { showServers = false },
+            confirmButton = { TextButton(onClick = { showServers = false }) { Text("Kapat") } },
+            title = { Text("Sunucular") },
+            text = { ServerListScreen(vm) }
+        )
     }
 }
