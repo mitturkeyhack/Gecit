@@ -87,12 +87,15 @@ jobs:
           script: |
             adb install -r out/Gecit-debug.apk
             adb logcat -c
-            adb shell am start -n com.erkamyazilim.gecit/.MainActivity
-            sleep 12
+            adb shell am start -W -n com.erkamyazilim.gecit/.MainActivity
+            sleep 8
             adb exec-out screencap -p > home.png
-            adb logcat -d -t 400 > logcat.txt
-            echo "=== crash lines ==="
-            grep -iE "AndroidRuntime|FATAL|erkamyazilim" logcat.txt | head -40 || true
+            adb logcat -b crash -d > crash.txt
+            adb logcat -d -s AndroidRuntime:E ActivityManager:W ActivityTaskManager:I > logcat.txt
+            echo "=== CRASH BUFFER ==="
+            cat crash.txt
+            echo "=== AM/RUNTIME ==="
+            grep -iE "gecit|erkamyazilim|FATAL" logcat.txt | head -40 || true
 
       - name: Upload screenshot
         uses: actions/upload-artifact@v4
@@ -101,3 +104,4 @@ jobs:
           path: |
             home.png
             logcat.txt
+            crash.txt
