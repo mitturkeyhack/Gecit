@@ -21,6 +21,8 @@ object TunnelController {
 
     fun clearLogs() { logs.value = listOf(stamp("Günlük temizlendi")) }
 
-    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    private fun stamp(msg: String) = "[" + fmt.format(Date()) + "] " + msg
+    private fun stamp(msg: String): String {
+        val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+        return "[" + fmt.format(Date()) + "] " + msg
+    }
 }
