@@ -30,6 +30,7 @@ class GecitRepository(private val context: Context) {
         val customHost = stringPreferencesKey("custom_host")
         val customPort = stringPreferencesKey("custom_port")
         val customSni = stringPreferencesKey("custom_sni")
+        val disclosureAccepted = booleanPreferencesKey("disclosure_accepted")
     }
 
     val config: Flow<GecitConfig> = context.dataStore.data.map { p ->
@@ -50,7 +51,8 @@ class GecitRepository(private val context: Context) {
             selectedServerId = p[Keys.selectedServerId] ?: "",
             customHost = p[Keys.customHost] ?: "",
             customPort = p[Keys.customPort] ?: "443",
-            customSni = p[Keys.customSni] ?: ""
+            customSni = p[Keys.customSni] ?: "",
+            disclosureAccepted = p[Keys.disclosureAccepted] ?: false
         )
     }
 
@@ -73,6 +75,7 @@ class GecitRepository(private val context: Context) {
             p[Keys.customHost] = c.customHost
             p[Keys.customPort] = c.customPort
             p[Keys.customSni] = c.customSni
+            p[Keys.disclosureAccepted] = c.disclosureAccepted
         }
     }
 }

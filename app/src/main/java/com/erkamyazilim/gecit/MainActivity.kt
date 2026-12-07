@@ -2,10 +2,13 @@
 
 package com.erkamyazilim.gecit
 
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,12 +23,26 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.erkamyazilim.gecit.core.TunnelController
+import com.erkamyazilim.gecit.model.ConnState
+import com.erkamyazilim.gecit.service.GecitVpnService
 import com.erkamyazilim.gecit.ui.*
 import com.erkamyazilim.gecit.ui.theme.GecitTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: GecitViewModel by viewModels()
+    private var pendingTarget: TunnelTarget? = null
+
+    private val vpnPermLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                pendingTarget?.let { startVpn(it) }
+            } else {
+                TunnelController.log("VPN izni reddedildi")
+            }
+            pendingTarget = null
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,10 +51,51 @@ class MainActivity : ComponentActivity() {
             val cfg by vm.config.collectAsState()
             GecitTheme(darkTheme = cfg.darkTheme) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AppScaffold(vm)
+                    if (!cfg.disclosureAccepted) {
+                        DisclosureScreen(onAccept = { vm.update { it.copy(disclosureAccepted = true) } })
+                    } else {
+                        AppScaffold(vm, onToggle = ::onToggle)
+                    }
                 }
             }
         }
+    }
+
+    private fun onToggle() {
+        when (TunnelController.state.value) {
+            ConnState.DISCONNECTED -> {
+                val target = vm.currentTarget()
+                if (target == null) {
+                    TunnelController.log("Önce bir sunucu seç (Sunucu Listesi / Özel Sunucu)")
+                    return
+                }
+                val prep = VpnService.prepare(this)
+                if (prep != null) {
+                    pendingTarget = target
+                    vpnPermLauncher.launch(prep)
+                } else {
+                    startVpn(target)
+                }
+            }
+            else -> {
+                val i = Intent(this, GecitVpnService::class.java).setAction(GecitVpnService.ACTION_STOP)
+                ContextCompat.startForegroundService(this, i)
+            }
+        }
+    }
+
+    private fun startVpn(target: TunnelTarget) {
+        val c = vm.config.value
+        val i = Intent(this, GecitVpnService::class.java).apply {
+            action = GecitVpnService.ACTION_START
+            putExtra(GecitVpnService.EXTRA_HOST, target.host)
+            putExtra(GecitVpnService.EXTRA_PORT, target.port)
+            putExtra(GecitVpnService.EXTRA_SNI, target.sni)
+            putExtra(GecitVpnService.EXTRA_DNS1, c.dnsPrimary)
+            putExtra(GecitVpnService.EXTRA_DNS2, c.dnsSecondary)
+            putExtra(GecitVpnService.EXTRA_IPV6, c.preferIpv6)
+        }
+        ContextCompat.startForegroundService(this, i)
     }
 }
 
@@ -50,7 +108,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-private fun AppScaffold(vm: GecitViewModel) {
+private fun AppScaffold(vm: GecitViewModel, onToggle: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var showMethod by remember { mutableStateOf(false) }
     var showServers by remember { mutableStateOf(false) }
@@ -80,7 +138,7 @@ private fun AppScaffold(vm: GecitViewModel) {
     ) { pad ->
         Surface(Modifier.fillMaxSize().padding(pad)) {
             when (tab) {
-                Tab.HOME -> HomeScreen(vm, onOpenMethod = { showMethod = true }, onOpenServers = { showServers = true })
+                Tab.HOME -> HomeScreen(vm, onOpenMethod = { showMethod = true }, onOpenServers = { showServers = true }, onToggle = onToggle)
                 Tab.SETTINGS -> SettingsScreen(vm)
                 Tab.LOG -> LogScreen(vm)
                 Tab.TOOLS -> ToolsScreen()

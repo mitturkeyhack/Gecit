@@ -31,7 +31,8 @@ data class GecitConfig(
     val selectedServerId: String = "",
     val customHost: String = "",
     val customPort: String = "443",
-    val customSni: String = ""
+    val customSni: String = "",
+    val disclosureAccepted: Boolean = false
 )
 
 object DefaultServers {

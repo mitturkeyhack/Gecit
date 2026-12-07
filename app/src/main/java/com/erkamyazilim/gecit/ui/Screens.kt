@@ -32,7 +32,7 @@ import com.erkamyazilim.gecit.ui.theme.Accent
 /* ---------------- HOME ---------------- */
 
 @Composable
-fun HomeScreen(vm: GecitViewModel, onOpenMethod: () -> Unit, onOpenServers: () -> Unit) {
+fun HomeScreen(vm: GecitViewModel, onOpenMethod: () -> Unit, onOpenServers: () -> Unit, onToggle: () -> Unit) {
     val cfg by vm.config.collectAsState()
     val state by vm.state.collectAsState()
     val elapsed by vm.elapsed.collectAsState()
@@ -61,7 +61,7 @@ fun HomeScreen(vm: GecitViewModel, onOpenMethod: () -> Unit, onOpenServers: () -
             ConnState.CONNECTED -> "Bağlı"
         }
         Spacer(Modifier.height(4.dp))
-        ConnectButton(state = state, onClick = { vm.toggleConnection() })
+        ConnectButton(state = state, onClick = onToggle)
         Text(statusText, color = MaterialTheme.colorScheme.outline)
         Text(formatElapsed(elapsed), fontSize = 24.sp, fontWeight = FontWeight.Medium)
 
@@ -308,6 +308,30 @@ fun AboutScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text("Sürüm 0.1.0", color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/* ---------------- DISCLOSURE (ilk açılış) ---------------- */
+
+@Composable
+fun DisclosureScreen(onAccept: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Text("Geçit — Gizlilik Bilgilendirmesi", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Text(
+            "Geçit, bağlandığınızda Android VPN hizmetini kullanır ve cihaz trafiğinizi sizin " +
+                "seçtiğiniz kendi sunucunuza standart TLS üzerinden güvenli bir tünelle yönlendirir.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text("• Trafiğiniz yalnızca sizin belirlediğiniz sunucuya gider.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("• Uygulama kişisel verinizi toplamaz, satmaz veya üçüncü taraflara göndermez.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("• Sertifika doğrulaması sistemin standart güven deposuyla yapılır.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("• VPN izni yalnızca siz \"Bağlan\" dediğinizde istenir.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onAccept, modifier = Modifier.fillMaxWidth()) { Text("Anladım, kabul ediyorum") }
     }
 }
 

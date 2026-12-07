@@ -3,15 +3,17 @@ package com.erkamyazilim.gecit.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.erkamyazilim.gecit.core.TunnelController
 import com.erkamyazilim.gecit.data.GecitRepository
 import com.erkamyazilim.gecit.model.ConnState
+import com.erkamyazilim.gecit.model.DefaultServers
 import com.erkamyazilim.gecit.model.GecitConfig
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+
+data class TunnelTarget(val host: String, val port: Int, val sni: String)
 
 class GecitViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -20,61 +22,32 @@ class GecitViewModel(app: Application) : AndroidViewModel(app) {
     val config: StateFlow<GecitConfig> = repo.config
         .stateIn(viewModelScope, SharingStarted.Eagerly, GecitConfig())
 
-    private val _state = MutableStateFlow(ConnState.DISCONNECTED)
-    val state: StateFlow<ConnState> = _state
-
-    private val _elapsed = MutableStateFlow(0L)
-    val elapsed: StateFlow<Long> = _elapsed
-
-    private val _logs = MutableStateFlow<List<String>>(
-        listOf(
-            stamp("Geçit v0.1.0"),
-            stamp("Hazır — bağlantı için sunucu seçin")
-        )
-    )
-    val logs: StateFlow<List<String>> = _logs
+    val state: StateFlow<ConnState> = TunnelController.state
+    val elapsed: StateFlow<Long> = TunnelController.elapsed
+    val logs: StateFlow<List<String>> = TunnelController.logs
 
     fun update(block: (GecitConfig) -> GecitConfig) {
         viewModelScope.launch { repo.save(block(config.value)) }
     }
 
-    fun clearLogs() { _logs.value = listOf(stamp("Günlük temizlendi")) }
+    fun clearLogs() = TunnelController.clearLogs()
 
-    private fun log(msg: String) { _logs.value = _logs.value + stamp(msg) }
-
-    fun toggleConnection() {
-        when (_state.value) {
-            ConnState.DISCONNECTED -> connect()
-            else -> disconnect()
-        }
-    }
-
-    private fun connect() {
-        _state.value = ConnState.CONNECTING
-        log("Bağlanılıyor…")
-        viewModelScope.launch {
-            // Aşama 3'te buraya gerçek VpnService + TLS tünel bağlanır.
-            delay(900)
-            log("Not: tünel motoru Aşama 3'te eklenecek")
-            _state.value = ConnState.CONNECTED
-            log("Hazır (demo durumu)")
-            val start = System.currentTimeMillis()
-            while (_state.value == ConnState.CONNECTED) {
-                _elapsed.value = (System.currentTimeMillis() - start) / 1000
-                delay(1000)
+    /** Seçili sunucudan bağlanılacak hedefi çözer; eksikse null. */
+    fun currentTarget(): TunnelTarget? {
+        val c = config.value
+        return when (c.selectedServerId) {
+            "custom" -> {
+                val port = c.customPort.toIntOrNull() ?: 443
+                if (c.customHost.isBlank()) null
+                else TunnelTarget(c.customHost, port, c.customSni.ifBlank { if (c.useSni) c.sniHost else "" })
+            }
+            "" -> null
+            else -> {
+                val s = DefaultServers.list.firstOrNull { it.id == c.selectedServerId }
+                if (s == null || s.host.isBlank()) null
+                else TunnelTarget(s.host, s.port, s.sni.ifBlank { if (c.useSni) c.sniHost else "" })
             }
         }
-    }
-
-    private fun disconnect() {
-        _state.value = ConnState.DISCONNECTED
-        _elapsed.value = 0
-        log("Bağlantı kesildi")
-    }
-
-    companion object {
-        private val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        fun stamp(msg: String) = "[" + fmt.format(Date()) + "] " + msg
     }
 }
 
