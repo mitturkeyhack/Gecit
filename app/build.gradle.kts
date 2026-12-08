@@ -12,8 +12,8 @@ android {
         applicationId = "com.erkamyazilim.gecit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
 
         externalNativeBuild {
             ndkBuild {
@@ -29,6 +29,15 @@ android {
         }
     }
     ndkVersion = "27.0.12077973"
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
 
     buildTypes {
         release {

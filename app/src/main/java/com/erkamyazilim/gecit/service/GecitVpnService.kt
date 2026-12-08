@@ -50,10 +50,17 @@ class GecitVpnService : VpnService() {
         if (pw.isBlank()) { TunnelController.log("Hata: sunucu şifresi boş. Ayarlar'dan şifreyi gir."); stopTunnel(); return }
 
         try {
-            TunnelController.log("Tünel kuruluyor → $host:$port (SNI: ${sni.ifBlank { host }})")
+            val sniName = sni.ifBlank { host }
+            // Sunucu adını TUN açılmadan ÖNCE IP'ye çevir (DNS kısır döngüsünü önler).
+            val dialAddr = try {
+                java.net.InetAddress.getByName(host).hostAddress ?: host
+            } catch (e: Exception) {
+                TunnelController.log("Sunucu adı çözülemedi ($host): ${e.message}"); stopTunnel(); return
+            }
+            TunnelController.log("Tünel kuruluyor → $dialAddr:$port (SNI: $sniName)")
 
-            // 1) Yerel SOCKS5 + Trojan/TLS
-            val target = TrojanClient.Target(host, port, sni, pw)
+            // 1) Yerel SOCKS5 + Trojan/TLS (IP ile bağlan, SNI alan adı)
+            val target = TrojanClient.Target(dialAddr, port, sniName, pw)
             val s5 = Socks5Server(SOCKS_PORT, target, { sock -> protect(sock) }) { TunnelController.log(it) }
             s5.start()
             socks5 = s5
