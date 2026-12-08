@@ -49,6 +49,11 @@ class GecitVpnService : VpnService() {
         if (host.isBlank()) { TunnelController.log("Hata: sunucu seçili değil."); stopTunnel(); return }
         if (pw.isBlank()) { TunnelController.log("Hata: sunucu şifresi boş. Ayarlar'dan şifreyi gir."); stopTunnel(); return }
 
+        // Tüm kurulum arka planda (DNS/soket ana iş parçacığında olamaz).
+        thread(name = "gecit-setup") { setupTunnel(host, port, sni, pw, dns1, dns2) }
+    }
+
+    private fun setupTunnel(host: String, port: Int, sni: String, pw: String, dns1: String, dns2: String) {
         try {
             val sniName = sni.ifBlank { host }
             // Sunucu adını TUN açılmadan ÖNCE IP'ye çevir (DNS kısır döngüsünü önler).
