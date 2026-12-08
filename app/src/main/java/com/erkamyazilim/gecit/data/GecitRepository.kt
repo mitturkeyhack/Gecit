@@ -16,6 +16,9 @@ class GecitRepository(private val context: Context) {
         val mode = stringPreferencesKey("mode")
         val useSni = booleanPreferencesKey("use_sni")
         val sniHost = stringPreferencesKey("sni_host")
+        val usePayload = booleanPreferencesKey("use_payload")
+        val bugHost = stringPreferencesKey("bug_host")
+        val httpPayload = stringPreferencesKey("http_payload")
         val preferIpv6 = booleanPreferencesKey("prefer_ipv6")
         val useProxy = booleanPreferencesKey("use_proxy")
         val proxyHost = stringPreferencesKey("proxy_host")
@@ -39,6 +42,10 @@ class GecitRepository(private val context: Context) {
             mode = if (p[Keys.mode] == "UDP") TransportMode.UDP else TransportMode.TCP,
             useSni = p[Keys.useSni] ?: true,
             sniHost = p[Keys.sniHost] ?: "",
+            usePayload = p[Keys.usePayload] ?: false,
+            bugHost = p[Keys.bugHost] ?: "",
+            httpPayload = p[Keys.httpPayload]
+                ?: "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]",
             preferIpv6 = p[Keys.preferIpv6] ?: false,
             useProxy = p[Keys.useProxy] ?: false,
             proxyHost = p[Keys.proxyHost] ?: "",
@@ -63,6 +70,9 @@ class GecitRepository(private val context: Context) {
             p[Keys.mode] = c.mode.name
             p[Keys.useSni] = c.useSni
             p[Keys.sniHost] = c.sniHost
+            p[Keys.usePayload] = c.usePayload
+            p[Keys.bugHost] = c.bugHost
+            p[Keys.httpPayload] = c.httpPayload
             p[Keys.preferIpv6] = c.preferIpv6
             p[Keys.useProxy] = c.useProxy
             p[Keys.proxyHost] = c.proxyHost
@@ -82,3 +92,4 @@ class GecitRepository(private val context: Context) {
         }
     }
 }
+

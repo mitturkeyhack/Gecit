@@ -4,7 +4,6 @@ package com.erkamyazilim.gecit.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -137,7 +136,7 @@ fun ConnectionMethodDialog(vm: GecitViewModel, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onDismiss) { Text("Kaydet") } },
         title = { Text("Bağlantı Metodu") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = cfg.mode == TransportMode.TCP,
@@ -158,6 +157,25 @@ fun ConnectionMethodDialog(vm: GecitViewModel, onDismiss: () -> Unit) {
                         onValueChange = { v -> vm.update { it.copy(sniHost = v) } },
                         label = { Text("SNI Ana Bilgisayarı (örn: example.com)") },
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                CheckRow("Özel HTTP Başlığı (Payload)", cfg.usePayload) { v -> vm.update { it.copy(usePayload = v) } }
+                if (cfg.usePayload) {
+                    OutlinedTextField(
+                        value = cfg.bugHost,
+                        onValueChange = { v -> vm.update { it.copy(bugHost = v) } },
+                        label = { Text("Hedef / Bug Host (örn: m.example.com)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cfg.httpPayload,
+                        onValueChange = { v -> vm.update { it.copy(httpPayload = v) } },
+                        label = { Text("HTTP Başlık Şablonu") },
+                        supportingContent = { Text("Etiketler: [host], [host_port], [protocol], [crlf]") },
+                        minLines = 3,
+                        maxLines = 6,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -207,7 +225,7 @@ fun ServerListScreen(vm: GecitViewModel) {
             ) {
                 ListItem(
                     headlineContent = { Text("${s.code} · ${s.country}") },
-                    supportingContent = { Text("Sunucu henüz tanımlı değil (kurulumda doldurulacak)") },
+                    supportingContent = { Text("${s.host}:${s.port}") },
                     leadingContent = { Icon(Icons.Default.Public, null) },
                     trailingContent = { if (selected) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) }
                 )
@@ -290,7 +308,7 @@ fun ToolsScreen() {
         )
         SectionTitle("Diğerleri")
         ListItem(headlineContent = { Text("Pil optimizasyonunu kapat") }, leadingContent = { Icon(Icons.Default.BatteryFull, null) })
-        ListItem(headlineContent = { Text("\"Her Zaman Açık VPN\"") }, leadingContent = { Icon(Icons.Default.Shield, null) })
+        ListItem(headlineContent = { Text(""Her Zaman Açık VPN"") }, leadingContent = { Icon(Icons.Default.Shield, null) })
         ListItem(headlineContent = { Text("Sistem Ayarları") }, leadingContent = { Icon(Icons.Default.Settings, null) })
     }
     if (showId) {
@@ -310,7 +328,7 @@ fun AboutScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Geçit", fontSize = 22.sp, fontWeight = FontWeight.Medium)
         Text(
-            "Reklamsız, özel SNI destekli TLS tünel VPN istemcisi. Kendi sunucuna (ör. Oracle Cloud üzerinde Xray/Trojan) " +
+            "Reklamsız, özel SNI ve özel HTTP başlığı destekli TLS tünel VPN istemcisi. Kendi sunucuna " +
                 "standart TLS ile bağlanır ve tüm cihaz trafiğini güvenli tünele yönlendirir.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -336,7 +354,7 @@ fun DisclosureScreen(onAccept: () -> Unit) {
         Text("• Trafiğiniz yalnızca sizin belirlediğiniz sunucuya gider.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("• Uygulama kişisel verinizi toplamaz, satmaz veya üçüncü taraflara göndermez.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("• Sertifika doğrulaması sistemin standart güven deposuyla yapılır.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("• VPN izni yalnızca siz \"Bağlan\" dediğinizde istenir.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("• VPN izni yalnızca siz "Bağlan" dediğinizde istenir.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Button(onClick = onAccept, modifier = Modifier.fillMaxWidth()) { Text("Anladım, kabul ediyorum") }
     }
@@ -371,9 +389,12 @@ private fun serverLabel(c: GecitConfig): String = when (c.selectedServerId) {
 private fun methodSummary(c: GecitConfig): String {
     val parts = mutableListOf(c.mode.name)
     if (c.useSni && c.sniHost.isNotBlank()) parts.add("SNI: ${c.sniHost}")
+    if (c.usePayload) parts.add("HTTP Başlığı")
     if (c.useProxy) parts.add("Proxy")
     return parts.joinToString(" · ")
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
     this.clickable(onClick = onClick)
+
+

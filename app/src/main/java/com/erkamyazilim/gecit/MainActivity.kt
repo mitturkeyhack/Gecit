@@ -98,6 +98,9 @@ class MainActivity : ComponentActivity() {
             putExtra(GecitVpnService.EXTRA_PW, target.password)
             putExtra(GecitVpnService.EXTRA_DNS1, c.dnsPrimary)
             putExtra(GecitVpnService.EXTRA_DNS2, c.dnsSecondary)
+            putExtra(GecitVpnService.EXTRA_USE_PAYLOAD, c.usePayload)
+            putExtra(GecitVpnService.EXTRA_BUG_HOST, c.bugHost)
+            putExtra(GecitVpnService.EXTRA_PAYLOAD, c.httpPayload)
         }
         ContextCompat.startForegroundService(this, i)
     }

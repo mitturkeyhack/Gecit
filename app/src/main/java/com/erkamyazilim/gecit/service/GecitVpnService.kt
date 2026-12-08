@@ -46,32 +46,53 @@ class GecitVpnService : VpnService() {
         val pw = intent?.getStringExtra(EXTRA_PW).orEmpty()
         val dns1 = intent?.getStringExtra(EXTRA_DNS1) ?: "8.8.8.8"
         val dns2 = intent?.getStringExtra(EXTRA_DNS2) ?: "1.1.1.1"
+        val usePayload = intent?.getBooleanExtra(EXTRA_USE_PAYLOAD, false) ?: false
+        val bugHost = intent?.getStringExtra(EXTRA_BUG_HOST).orEmpty()
+        val payload = intent?.getStringExtra(EXTRA_PAYLOAD).orEmpty()
 
         if (host.isBlank()) { TunnelController.log("Hata: sunucu seçili değil."); stopTunnel(); return }
         if (pw.isBlank()) { TunnelController.log("Hata: sunucu şifresi boş. Ayarlar'dan şifreyi gir."); stopTunnel(); return }
 
-        // Tüm kurulum arka planda (DNS/soket ana iş parçacığında olamaz).
-        thread(name = "gecit-setup") { setupTunnel(host, port, sni, pw, dns1, dns2) }
+        thread(name = "gecit-setup") {
+            setupTunnel(host, port, sni, pw, dns1, dns2, usePayload, bugHost, payload)
+        }
     }
 
-    private fun setupTunnel(host: String, port: Int, sni: String, pw: String, dns1: String, dns2: String) {
+    private fun setupTunnel(
+        host: String,
+        port: Int,
+        sni: String,
+        pw: String,
+        dns1: String,
+        dns2: String,
+        usePayload: Boolean,
+        bugHost: String,
+        payload: String
+    ) {
         try {
             val sniName = sni.ifBlank { host }
-            // Sunucu adını TUN açılmadan ÖNCE IP'ye çevir (DNS kısır döngüsünü önler).
             val dialAddr = try {
                 java.net.InetAddress.getByName(host).hostAddress ?: host
             } catch (e: Exception) {
                 TunnelController.log("Sunucu adı çözülemedi ($host): ${e.message}"); stopTunnel(); return
             }
-            TunnelController.log("Tünel kuruluyor → $dialAddr:$port (SNI: $sniName)")
+            val payloadNote = if (usePayload) " + HTTP Başlığı (${bugHost.ifBlank { sniName }})" else ""
+            TunnelController.log("Tünel kuruluyor → $dialAddr:$port (SNI: $sniName)$payloadNote")
 
-            // 1) Yerel SOCKS5 + Trojan/TLS (IP ile bağlan, SNI alan adı)
-            val target = TrojanClient.Target(dialAddr, port, sniName, pw)
+            val target = TrojanClient.Target(
+                host = dialAddr,
+                port = port,
+                sni = sniName,
+                password = pw,
+                usePayload = usePayload,
+                bugHost = bugHost,
+                httpPayload = payload,
+                log = { TunnelController.log(it) }
+            )
             val s5 = Socks5Server(SOCKS_PORT, target, { sock -> protect(sock) }) { TunnelController.log(it) }
             s5.start()
             socks5 = s5
 
-            // 2) TUN arayüzü (tüm trafik)
             val builder = Builder()
                 .setSession("Geçit")
                 .setMtu(1500)
@@ -83,7 +104,6 @@ class GecitVpnService : VpnService() {
             tun = pfd
             TunnelController.log("TUN açıldı, yönlendirme aktif")
 
-            // 3) hev-socks5-tunnel: TUN -> SOCKS5
             val cfg = File(filesDir, "gecit.yml")
             cfg.writeText(
                 "tunnel:\n  mtu: 1500\n  ipv4: 10.0.0.2\n" +
@@ -124,10 +144,8 @@ class GecitVpnService : VpnService() {
         stopSelf()
     }
 
-    // Uygulama geçmişten kaydırılsa bile tünel ayakta kalsın.
     override fun onTaskRemoved(rootIntent: Intent?) { /* servisi durdurma */ }
 
-    // Kullanıcı sistem ayarlarından VPN'i iptal ederse temiz kapat.
     override fun onRevoke() { stopTunnel() }
 
     override fun onDestroy() { active = false; super.onDestroy() }
@@ -171,8 +189,12 @@ class GecitVpnService : VpnService() {
         const val EXTRA_PW = "pw"
         const val EXTRA_DNS1 = "dns1"
         const val EXTRA_DNS2 = "dns2"
+        const val EXTRA_USE_PAYLOAD = "use_payload"
+        const val EXTRA_BUG_HOST = "bug_host"
+        const val EXTRA_PAYLOAD = "payload"
         private const val CHANNEL = "gecit_vpn"
         private const val NOTIF_ID = 1001
         private const val SOCKS_PORT = 10808
     }
 }
+

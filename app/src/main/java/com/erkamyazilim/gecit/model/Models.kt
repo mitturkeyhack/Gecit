@@ -20,6 +20,9 @@ data class GecitConfig(
     val mode: TransportMode = TransportMode.TCP,
     val useSni: Boolean = true,
     val sniHost: String = "",
+    val usePayload: Boolean = false,
+    val bugHost: String = "",
+    val httpPayload: String = "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]",
     val preferIpv6: Boolean = false,
     val useProxy: Boolean = false,
     val proxyHost: String = "",
@@ -52,3 +55,4 @@ object DefaultServers {
         )
     )
 }
+
