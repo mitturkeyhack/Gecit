@@ -57,6 +57,13 @@ cat >/usr/local/etc/xray/config.json <<EOF
 }
 EOF
 
+# Xray'i root olarak calistir ve sertifika izinlerini ac (nobody okuyamiyordu)
+mkdir -p /etc/systemd/system/xray.service.d
+printf '[Service]\nUser=root\nGroup=root\n' > /etc/systemd/system/xray.service.d/override.conf
+chmod 755 /usr/local/etc/xray /usr/local/etc/xray/cert
+chmod 644 /usr/local/etc/xray/cert/fullchain.pem /usr/local/etc/xray/cert/key.pem
+
+systemctl daemon-reload
 systemctl enable xray >/dev/null 2>&1
 systemctl restart xray
 sleep 2
