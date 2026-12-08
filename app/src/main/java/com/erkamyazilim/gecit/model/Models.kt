@@ -34,6 +34,7 @@ data class GecitConfig(
     val customHost: String = "",
     val customPort: String = "443",
     val customSni: String = "",
+    val serverPassword: String = "",
     val disclosureAccepted: Boolean = false
 )
 

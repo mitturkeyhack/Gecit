@@ -80,6 +80,8 @@ jobs:
 
       - name: Run app in emulator and capture screen
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TROJAN_PW: ${{ secrets.TROJAN_PW }}
         with:
           api-level: 34
           target: google_apis
@@ -89,21 +91,20 @@ jobs:
           script: |
             adb install -r out/Gecit-debug.apk
             adb logcat -c
-            adb shell am start -W -n com.erkamyazilim.gecit/.MainActivity
-            sleep 8
-            adb exec-out screencap -p > home.png
+            adb shell am start -n com.erkamyazilim.gecit/.MainActivity --ez gecit_selftest true --es pw "$TROJAN_PW"
+            sleep 20
+            adb logcat -d -s GecitSelfTest:I GecitSelfTest:E > selftest.txt
             adb logcat -b crash -d > crash.txt
-            adb logcat -d -s AndroidRuntime:E ActivityManager:W ActivityTaskManager:I > logcat.txt
+            echo "=== SELFTEST ==="
+            cat selftest.txt
             echo "=== CRASH BUFFER ==="
             cat crash.txt
-            echo "=== AM/RUNTIME ==="
-            grep -iE "gecit|erkamyazilim|FATAL" logcat.txt | head -40 || true
+            if grep -q SELFTEST_OK selftest.txt; then echo "RESULT=OK"; else echo "RESULT=FAIL"; fi
 
-      - name: Upload screenshot
+      - name: Upload selftest
         uses: actions/upload-artifact@v4
         with:
-          name: home-screenshot
+          name: selftest
           path: |
-            home.png
-            logcat.txt
+            selftest.txt
             crash.txt

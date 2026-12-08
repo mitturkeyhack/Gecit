@@ -13,22 +13,19 @@ import com.erkamyazilim.gecit.MainActivity
 import com.erkamyazilim.gecit.R
 import com.erkamyazilim.gecit.core.TunnelController
 import com.erkamyazilim.gecit.model.ConnState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import javax.net.ssl.SSLSocket
+import com.erkamyazilim.gecit.net.Socks5Server
+import com.erkamyazilim.gecit.net.TrojanClient
+import java.io.File
+import kotlin.concurrent.thread
+import hev.htproxy.TProxyService
 
 class GecitVpnService : VpnService() {
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private var worker: Job? = null
     private var tun: ParcelFileDescriptor? = null
-    private var ssl: SSLSocket? = null
+    private var socks5: Socks5Server? = null
+    private var tproxyThread: Thread? = null
+    private var timerThread: Thread? = null
+    @Volatile private var active = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -45,62 +42,68 @@ class GecitVpnService : VpnService() {
         val host = intent?.getStringExtra(EXTRA_HOST).orEmpty()
         val port = intent?.getIntExtra(EXTRA_PORT, 443) ?: 443
         val sni = intent?.getStringExtra(EXTRA_SNI).orEmpty()
+        val pw = intent?.getStringExtra(EXTRA_PW).orEmpty()
         val dns1 = intent?.getStringExtra(EXTRA_DNS1) ?: "8.8.8.8"
         val dns2 = intent?.getStringExtra(EXTRA_DNS2) ?: "1.1.1.1"
-        val ipv6 = intent?.getBooleanExtra(EXTRA_IPV6, false) ?: false
 
-        if (host.isBlank()) {
-            TunnelController.log("Hata: sunucu adresi boş. Önce sunucu seç.")
-            stopTunnel()
-            return
-        }
+        if (host.isBlank()) { TunnelController.log("Hata: sunucu seçili değil."); stopTunnel(); return }
+        if (pw.isBlank()) { TunnelController.log("Hata: sunucu şifresi boş. Ayarlar'dan şifreyi gir."); stopTunnel(); return }
 
-        worker = scope.launch {
-            try {
-                TunnelController.log("TLS el sıkışması başladı → $host:$port")
-                TunnelController.log("SNI: " + (sni.ifBlank { host }))
-                val socket = com.erkamyazilim.gecit.net.TlsTunnel.connect(
-                    host = host, port = port, sni = sni, protect = { s -> protect(s) }
-                )
-                ssl = socket
-                TunnelController.log("TLS bağlandı: " + socket.session.protocol + " / " + socket.session.cipherSuite)
+        try {
+            TunnelController.log("Tünel kuruluyor → $host:$port (SNI: ${sni.ifBlank { host }})")
 
-                val builder = Builder()
-                    .setSession("Geçit")
-                    .setMtu(1500)
-                    .addAddress("10.0.0.2", 32)
-                    .addDnsServer(dns1)
-                if (dns2.isNotBlank()) builder.addDnsServer(dns2)
-                if (ipv6) builder.addAddress("fd00::2", 128)
-                // Not: tüm trafiği yönlendiren varsayılan rota (0.0.0.0/0) ve
-                // paket pompası (tun2socks) Aşama 3b'de eklenecek. Şimdilik
-                // internet karartılmıyor; sadece TLS kontrol bağlantısı doğrulanıyor.
+            // 1) Yerel SOCKS5 + Trojan/TLS
+            val target = TrojanClient.Target(host, port, sni, pw)
+            val s5 = Socks5Server(SOCKS_PORT, target, { sock -> protect(sock) }) { TunnelController.log(it) }
+            s5.start()
+            socks5 = s5
 
-                tun = builder.establish()
-                TunnelController.log("TUN arayüzü açıldı (yönlendirme Aşama 3b)")
+            // 2) TUN arayüzü (tüm trafik)
+            val builder = Builder()
+                .setSession("Geçit")
+                .setMtu(1500)
+                .addAddress("10.0.0.2", 32)
+                .addDnsServer(dns1)
+                .addRoute("0.0.0.0", 0)
+            if (dns2.isNotBlank()) builder.addDnsServer(dns2)
+            val pfd = builder.establish() ?: run { TunnelController.log("TUN açılamadı"); stopTunnel(); return }
+            tun = pfd
+            TunnelController.log("TUN açıldı, yönlendirme aktif")
 
-                TunnelController.setState(ConnState.CONNECTED)
-                updateNotification("Bağlı")
-
-                val start = System.currentTimeMillis()
-                while (isActive) {
-                    TunnelController.setElapsed((System.currentTimeMillis() - start) / 1000)
-                    delay(1000)
-                }
-            } catch (e: Exception) {
-                TunnelController.log("Bağlantı hatası: " + (e.message ?: e.javaClass.simpleName))
-                stopTunnel()
+            // 3) hev-socks5-tunnel: TUN -> SOCKS5
+            val cfg = File(filesDir, "gecit.yml")
+            cfg.writeText(
+                "tunnel:\n  mtu: 1500\n  ipv4: 10.0.0.2\n" +
+                    "socks5:\n  port: $SOCKS_PORT\n  address: 127.0.0.1\n  udp: 'udp'\n"
+            )
+            active = true
+            tproxyThread = thread(name = "tproxy") {
+                TProxyService.TProxyStartService(cfg.absolutePath, pfd.fd)
             }
+
+            TunnelController.setState(ConnState.CONNECTED)
+            updateNotification("Bağlı")
+            TunnelController.log("Bağlandı")
+
+            val start = System.currentTimeMillis()
+            timerThread = thread(name = "timer") {
+                while (active) {
+                    TunnelController.setElapsed((System.currentTimeMillis() - start) / 1000)
+                    Thread.sleep(1000)
+                }
+            }
+        } catch (e: Exception) {
+            TunnelController.log("Bağlantı hatası: ${e.message ?: e.javaClass.simpleName}")
+            stopTunnel()
         }
     }
 
     private fun stopTunnel() {
-        worker?.cancel()
-        worker = null
-        try { ssl?.close() } catch (_: Exception) {}
+        active = false
+        try { TProxyService.TProxyStopService() } catch (_: Exception) {}
+        try { socks5?.stop() } catch (_: Exception) {}
         try { tun?.close() } catch (_: Exception) {}
-        ssl = null
-        tun = null
+        socks5 = null; tun = null
         TunnelController.setElapsed(0)
         TunnelController.setState(ConnState.DISCONNECTED)
         TunnelController.log("Bağlantı kesildi")
@@ -108,33 +111,25 @@ class GecitVpnService : VpnService() {
         stopSelf()
     }
 
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
-    }
+    override fun onDestroy() { active = false; super.onDestroy() }
 
     private fun buildNotification(text: String): Notification {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(CHANNEL, "Geçit VPN", NotificationManager.IMPORTANCE_LOW)
-            mgr.createNotificationChannel(ch)
+            mgr.createNotificationChannel(NotificationChannel(CHANNEL, "Geçit VPN", NotificationManager.IMPORTANCE_LOW))
         }
         val pi = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle("Geçit")
-            .setContentText(text)
+            .setContentTitle("Geçit").setContentText(text)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setOngoing(true)
-            .setContentIntent(pi)
-            .build()
+            .setOngoing(true).setContentIntent(pi).build()
     }
 
     private fun updateNotification(text: String) {
-        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        mgr.notify(NOTIF_ID, buildNotification(text))
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, buildNotification(text))
     }
 
     companion object {
@@ -143,10 +138,11 @@ class GecitVpnService : VpnService() {
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_SNI = "sni"
+        const val EXTRA_PW = "pw"
         const val EXTRA_DNS1 = "dns1"
         const val EXTRA_DNS2 = "dns2"
-        const val EXTRA_IPV6 = "ipv6"
         private const val CHANNEL = "gecit_vpn"
         private const val NOTIF_ID = 1001
+        private const val SOCKS_PORT = 10808
     }
 }

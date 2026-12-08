@@ -30,6 +30,7 @@ class GecitRepository(private val context: Context) {
         val customHost = stringPreferencesKey("custom_host")
         val customPort = stringPreferencesKey("custom_port")
         val customSni = stringPreferencesKey("custom_sni")
+        val serverPassword = stringPreferencesKey("server_password")
         val disclosureAccepted = booleanPreferencesKey("disclosure_accepted")
     }
 
@@ -52,6 +53,7 @@ class GecitRepository(private val context: Context) {
             customHost = p[Keys.customHost] ?: "",
             customPort = p[Keys.customPort] ?: "443",
             customSni = p[Keys.customSni] ?: "",
+            serverPassword = p[Keys.serverPassword] ?: "",
             disclosureAccepted = p[Keys.disclosureAccepted] ?: false
         )
     }
@@ -75,6 +77,7 @@ class GecitRepository(private val context: Context) {
             p[Keys.customHost] = c.customHost
             p[Keys.customPort] = c.customPort
             p[Keys.customSni] = c.customSni
+            p[Keys.serverPassword] = c.serverPassword
             p[Keys.disclosureAccepted] = c.disclosureAccepted
         }
     }

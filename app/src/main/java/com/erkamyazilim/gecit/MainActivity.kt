@@ -46,6 +46,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra("gecit_selftest", false) == true) {
+            runSelfTest(intent.getStringExtra("pw").orEmpty())
+            return
+        }
         enableEdgeToEdge()
         setContent {
             val cfg by vm.config.collectAsState()
@@ -91,11 +95,37 @@ class MainActivity : ComponentActivity() {
             putExtra(GecitVpnService.EXTRA_HOST, target.host)
             putExtra(GecitVpnService.EXTRA_PORT, target.port)
             putExtra(GecitVpnService.EXTRA_SNI, target.sni)
+            putExtra(GecitVpnService.EXTRA_PW, target.password)
             putExtra(GecitVpnService.EXTRA_DNS1, c.dnsPrimary)
             putExtra(GecitVpnService.EXTRA_DNS2, c.dnsSecondary)
-            putExtra(GecitVpnService.EXTRA_IPV6, c.preferIpv6)
         }
         ContextCompat.startForegroundService(this, i)
+    }
+
+    /** CI öz-testi: canlı sunucuya Trojan/TLS ile TCP tüneli açıp 1.1.1.1'e HTTP ister. */
+    private fun runSelfTest(pw: String) {
+        kotlin.concurrent.thread {
+            val tag = "GecitSelfTest"
+            try {
+                val s = com.erkamyazilim.gecit.model.DefaultServers.list.first()
+                android.util.Log.i(tag, "Baglanilan sunucu: ${s.host}:${s.port}")
+                val ssl = com.erkamyazilim.gecit.net.TrojanClient.openTcp(
+                    com.erkamyazilim.gecit.net.TrojanClient.Target(s.host, s.port, s.sni, pw),
+                    "1.1.1.1", 80
+                ) { true }
+                ssl.outputStream.write("GET / HTTP/1.1\r\nHost: one.one.one.one\r\nConnection: close\r\n\r\n".toByteArray())
+                ssl.outputStream.flush()
+                val buf = ByteArray(256)
+                val n = ssl.inputStream.read(buf)
+                val head = if (n > 0) String(buf, 0, n) else ""
+                if (head.startsWith("HTTP/")) android.util.Log.i(tag, "SELFTEST_OK ${head.lineSequence().first()}")
+                else android.util.Log.e(tag, "SELFTEST_FAIL yanit=$head")
+                ssl.close()
+            } catch (e: Exception) {
+                android.util.Log.e(tag, "SELFTEST_FAIL ${e.javaClass.simpleName}: ${e.message}")
+            }
+            finish()
+        }
     }
 }
 

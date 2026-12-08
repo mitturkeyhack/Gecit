@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class TunnelTarget(val host: String, val port: Int, val sni: String)
+data class TunnelTarget(val host: String, val port: Int, val sni: String, val password: String)
 
 class GecitViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -39,13 +39,13 @@ class GecitViewModel(app: Application) : AndroidViewModel(app) {
             "custom" -> {
                 val port = c.customPort.toIntOrNull() ?: 443
                 if (c.customHost.isBlank()) null
-                else TunnelTarget(c.customHost, port, c.customSni.ifBlank { if (c.useSni) c.sniHost else "" })
+                else TunnelTarget(c.customHost, port, c.customSni.ifBlank { if (c.useSni) c.sniHost else "" }, c.serverPassword)
             }
             "" -> null
             else -> {
                 val s = DefaultServers.list.firstOrNull { it.id == c.selectedServerId }
                 if (s == null || s.host.isBlank()) null
-                else TunnelTarget(s.host, s.port, s.sni.ifBlank { if (c.useSni) c.sniHost else "" })
+                else TunnelTarget(s.host, s.port, s.sni.ifBlank { if (c.useSni) c.sniHost else "" }, s.password.ifBlank { c.serverPassword })
             }
         }
     }

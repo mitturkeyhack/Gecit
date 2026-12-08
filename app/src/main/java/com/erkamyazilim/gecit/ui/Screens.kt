@@ -190,6 +190,13 @@ fun ServerListScreen(vm: GecitViewModel) {
     var showCustom by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = cfg.serverPassword,
+            onValueChange = { v -> vm.update { it.copy(serverPassword = v) } },
+            label = { Text("Sunucu şifresi (Trojan)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
         Text("Ücretsiz Sunucu Listesi", fontWeight = FontWeight.Medium, fontSize = 16.sp)
         DefaultServers.list.forEach { s ->
             val selected = cfg.selectedServerId == s.id
