@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -36,7 +37,7 @@ class GecitVpnService : VpnService() {
     }
 
     private fun startTunnel(intent: Intent?) {
-        startForeground(NOTIF_ID, buildNotification("Bağlanıyor…"))
+        startForegroundCompat("Bağlanıyor…")
         TunnelController.setState(ConnState.CONNECTING)
 
         val host = intent?.getStringExtra(EXTRA_HOST).orEmpty()
@@ -123,7 +124,22 @@ class GecitVpnService : VpnService() {
         stopSelf()
     }
 
+    // Uygulama geçmişten kaydırılsa bile tünel ayakta kalsın.
+    override fun onTaskRemoved(rootIntent: Intent?) { /* servisi durdurma */ }
+
+    // Kullanıcı sistem ayarlarından VPN'i iptal ederse temiz kapat.
+    override fun onRevoke() { stopTunnel() }
+
     override fun onDestroy() { active = false; super.onDestroy() }
+
+    private fun startForegroundCompat(text: String) {
+        val n = buildNotification(text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_VPN)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+    }
 
     private fun buildNotification(text: String): Notification {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
