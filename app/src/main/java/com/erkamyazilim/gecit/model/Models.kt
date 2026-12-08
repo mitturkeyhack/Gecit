@@ -11,6 +11,8 @@ data class ServerProfile(
     val host: String,
     val port: Int,
     val sni: String,
+    val password: String = "",        // Trojan parolasi
+    val protocol: String = "trojan",  // trojan-over-TLS
     val custom: Boolean = false
 )
 
@@ -37,8 +39,15 @@ data class GecitConfig(
 
 object DefaultServers {
     val list = listOf(
-        ServerProfile("de1", "DE1", "Almanya", "", 443, ""),
-        ServerProfile("nl1", "NL1", "Hollanda", "", 443, ""),
-        ServerProfile("us1", "US1", "ABD", "", 443, "")
+        ServerProfile(
+            id = "de-oracle",
+            code = "DE1",
+            country = "Almanya (Frankfurt)",
+            host = "92-6-221-205.sslip.io",
+            port = 443,
+            sni = "92-6-221-205.sslip.io",
+            password = "",
+            protocol = "trojan"
+        )
     )
 }
