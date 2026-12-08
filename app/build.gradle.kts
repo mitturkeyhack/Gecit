@@ -12,9 +12,23 @@ android {
         applicationId = "com.erkamyazilim.gecit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
+
+        externalNativeBuild {
+            ndkBuild {
+                abiFilters("arm64-v8a", "x86_64")
+                arguments("APP_PLATFORM=android-26")
+            }
+        }
     }
+
+    externalNativeBuild {
+        ndkBuild {
+            path = file("src/main/cpp/hev-socks5-tunnel/Android.mk")
+        }
+    }
+    ndkVersion = "27.0.12077973"
 
     buildTypes {
         release {
